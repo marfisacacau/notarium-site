@@ -1,0 +1,40 @@
+name: Proteção de credenciais
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  segredos:
+    name: Verificação de credenciais
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar todos os commits introduzidos
+        env:
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          HEAD_PR: ${{ github.event.pull_request.head.sha }}
+          BASE_PUSH: ${{ github.event.before }}
+          RAMO_PADRAO: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          base=${BASE_PR:-${BASE_PUSH:-0000000000000000000000000000000000000000}}
+          head=${HEAD_PR:-$GITHUB_SHA}
+          if [[ "$base" =~ ^0+$ ]] && [[ "$GITHUB_REF" != "refs/heads/$RAMO_PADRAO" ]]; then
+            base=$(git rev-parse "refs/remotes/origin/$RAMO_PADRAO")
+          fi
+          fonte=.
+          if git cat-file -e "$base:scripts/seguranca/verificar.py" 2>/dev/null; then
+            fonte="$RUNNER_TEMP/credenciais"
+            mkdir -p "$fonte"
+            git archive "$base" .gitleaks.toml scripts/seguranca | tar -x -C "$fonte"
+          fi
+          sh "$fonte/scripts/seguranca/instalar-gitleaks.sh" "$RUNNER_TEMP/gitleaks"
+          export PATH="$RUNNER_TEMP/gitleaks:$PATH"
+          python3 "$fonte/scripts/seguranca/verificar.py" range "$base" "$head"

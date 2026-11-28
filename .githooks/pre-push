@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+guarda=$(cd "$(dirname "$0")/.." && pwd)
+cd "$(git rev-parse --show-toplevel)"
+exec python3 "$guarda"/scripts/seguranca/verificar.py push "$1"
